@@ -1074,6 +1074,9 @@ function setActiveNavLink(selectedSection) {
 }
 
 function showSection(selectedSection) {
+    document.getElementById("meals-header").classList.remove("hidden");
+    document.getElementById("details-header").classList.add("hidden");
+
     searchFiltersSection.classList.add("hidden");
     mealCategoriesSection.classList.add("hidden");
     allRecipesSection.classList.add("hidden");
@@ -1399,21 +1402,21 @@ function displayFoodLog() {
             loggedItemsList.innerHTML += `
                 <div class="bg-gray-50 rounded-xl px-3 py-3 flex items-center gap-3">
                     <img
-                        src="${meal.thumbnail}"
-                        alt="${meal.name}"
+                    src="${escapeProductHtml(getProductImage({ image_front_url: meal.thumbnail }) || "./src/images/favicon.png")}"
+                    alt="${escapeProductHtml(meal.name)}"
                         class="w-12 h-12 rounded-xl object-cover shrink-0"
                     >
 
                     <div class="min-w-0 flex-1">
                         <h5 class="font-semibold text-sm text-gray-900 truncate">
-                            ${meal.name}
+                        ${escapeProductHtml(meal.name)}
                         </h5>
 
                         <p class="text-xs text-gray-500">
-                            ${meal.servings} serving${meal.servings > 1 ? "s" : ""}
+                        ${escapeProductHtml(meal.servingDescription || `${meal.servings} serving${meal.servings > 1 ? "s" : ""}`)}
                             <span class="mx-1">&bull;</span>
                             <span class="text-emerald-600">
-                                ${meal.type || "Recipe"}
+                            ${escapeProductHtml(meal.type || "Recipe")}
                             </span>
                         </p>
 
@@ -1478,7 +1481,12 @@ function deleteLoggedMeal(index) {
 function clearFoodLog() {
     let loggedMeals = getLoggedMeals();
 
-    if (loggedMeals.length === 0) {
+    let today = new Date();
+    let todayMeals = loggedMeals.filter(function (meal) {
+        return isSameDay(new Date(meal.loggedAt), today);
+    });
+
+    if (todayMeals.length === 0) {
         return;
     }
 
@@ -1494,7 +1502,11 @@ function clearFoodLog() {
         reverseButtons: false
     }).then(function (result) {
         if (result.isConfirmed) {
-            localStorage.removeItem("loggedMeals");
+            let remainingMeals = loggedMeals.filter(function (meal) {
+                return !isSameDay(new Date(meal.loggedAt), today);
+            });
+
+            localStorage.setItem("loggedMeals", JSON.stringify(remainingMeals));
 
             displayFoodLog();
 
@@ -1733,4 +1745,379 @@ document.getElementById("logged-items-list").addEventListener("click", function 
 
 displayFoodLog();
 openSectionFromUrl();
+
+// ======================================================
+// 25. Product Scanner
+// ======================================================
+
+let productSearchInput = document.getElementById("product-search-input");
+let barcodeInput = document.getElementById("barcode-input");
+let searchProductButton = document.getElementById("search-product-btn");
+let lookupBarcodeButton = document.getElementById("lookup-barcode-btn");
+let productsGrid = document.getElementById("products-grid");
+let productsCount = document.getElementById("products-count");
+let nutriScoreFilters = document.querySelectorAll(".nutri-score-filter");
+let productCategoryButtons = document.querySelectorAll(".product-category-btn");
+
+let currentProducts = [];
+let currentNutriScore = "";
+
+function escapeProductHtml(value) {
+    return String(value || "").replace(/[&<>"']/g, function (character) {
+        let entities = {
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        };
+
+        return entities[character];
+    });
+}
+
+function getProductImage(product) {
+    let image = product.image_front_url || product.image_url || "";
+
+    return /^https:\/\//i.test(image) ? image : "";
+}
+
+function getProductNumber(value) {
+    if (value === null || value === undefined || value === "") {
+        return null;
+    }
+
+    let number = Number(value);
+    return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+function normalizeProduct(product) {
+    let nutrients = product.nutriments || {};
+    let calories = getProductNumber(nutrients["energy-kcal_100g"]);
+
+    if (calories === null) {
+        let energyKj = getProductNumber(
+            nutrients["energy-kj_100g"] || nutrients.energy_100g
+        );
+        calories = energyKj === null ? null : energyKj / 4.184;
+    }
+
+    let nutrition = {
+        calories: calories,
+        protein: getProductNumber(nutrients.proteins_100g),
+        carbs: getProductNumber(nutrients.carbohydrates_100g),
+        fat: getProductNumber(nutrients.fat_100g),
+        sugar: getProductNumber(nutrients.sugars_100g)
+    };
+    let servingGrams = getProductNumber(product.serving_quantity);
+
+    return {
+        barcode: String(product.code || product.id || ""),
+        name: String(product.product_name || product.product_name_en || "").trim(),
+        brand: String(product.brands || "").trim(),
+        quantity: String(product.quantity || "").trim(),
+        servingGrams: servingGrams && servingGrams <= 5000 ? servingGrams : 100,
+        image: getProductImage(product),
+        grade: String(product.nutriscore_grade || "").toLowerCase(),
+        nova: getProductNumber(product.nova_group),
+        nutrition: nutrition,
+        hasNutrition: nutrition.calories !== null &&
+            nutrition.protein !== null &&
+            nutrition.carbs !== null &&
+            nutrition.fat !== null
+    };
+}
+
+function showProductMessage(message, isError) {
+    currentProducts = [];
+    productsCount.textContent = message;
+    productsGrid.innerHTML = `
+        <div class="col-span-full rounded-xl bg-white p-8 text-center text-sm ${isError ? "text-red-600" : "text-gray-500"}" role="${isError ? "alert" : "status"}">
+            ${escapeProductHtml(message)}
+        </div>
+    `;
+}
+
+function formatProductNutrition(value) {
+    return value === null ? "N/A" : `${Math.round(value * 10) / 10}g`;
+}
+
+function renderProducts(products) {
+    let visibleProducts = products.filter(function (product) {
+        return !currentNutriScore || product.grade === currentNutriScore;
+    });
+
+    productsCount.textContent = `Showing ${visibleProducts.length} of ${products.length} products`;
+
+    if (visibleProducts.length === 0) {
+        productsGrid.innerHTML = `
+            <div class="col-span-full rounded-xl bg-white p-8 text-center text-sm text-gray-500" role="status">
+                ${products.length ? "No products match this Nutri-Score." : "No products found. Try another search."}
+            </div>
+        `;
+        return;
+    }
+
+    productsGrid.innerHTML = visibleProducts.map(function (product) {
+        let grade = product.grade ? product.grade.toUpperCase() : "N/A";
+        let gradeColors = {
+            A: "bg-green-500",
+            B: "bg-lime-500",
+            C: "bg-yellow-500",
+            D: "bg-orange-500",
+            E: "bg-red-500"
+        };
+        let gradeColor = gradeColors[grade] || "bg-gray-500";
+        let imageContent = product.image
+            ? `<img class="w-full h-full object-contain" src="${escapeProductHtml(product.image)}" alt="${escapeProductHtml(product.name)}" loading="lazy" />`
+            : `<i class="fa-solid fa-box-open text-4xl text-gray-300" aria-hidden="true"></i>`;
+        let scaledNutrition = {};
+
+        Object.keys(product.nutrition).forEach(function (key) {
+            let value = product.nutrition[key];
+            scaledNutrition[key] = value === null
+                ? null
+                : value * product.servingGrams / 100;
+        });
+
+        return `
+            <article class="product-card bg-white rounded-xl overflow-hidden shadow-sm transition-all group" data-barcode="${escapeProductHtml(product.barcode)}">
+                <div class="relative h-40 bg-gray-100 flex items-center justify-center overflow-hidden">
+                    ${imageContent}
+                    <span class="absolute top-2 left-2 ${gradeColor} text-white text-xs font-bold px-2 py-1 rounded uppercase">
+                        Nutri-Score ${grade}
+                    </span>
+                    ${product.nova ? `<span class="absolute top-2 right-2 bg-lime-500 text-white text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center" title="NOVA ${product.nova}">${product.nova}</span>` : ""}
+                </div>
+                <div class="p-4">
+                    <p class="text-xs text-emerald-600 font-semibold mb-1 truncate">${escapeProductHtml(product.brand || "Unknown brand")}</p>
+                    <h3 class="font-bold text-gray-900 mb-2 line-clamp-2">${escapeProductHtml(product.name)}</h3>
+                    <div class="flex items-center gap-3 text-xs text-gray-500 mb-3">
+                        <span><i class="fa-solid fa-weight-scale mr-1"></i>${escapeProductHtml(product.quantity || `${product.servingGrams}g serving`)}</span>
+                        <span><i class="fa-solid fa-fire mr-1"></i>${scaledNutrition.calories === null ? "N/A" : `${Math.round(scaledNutrition.calories)} kcal`}/serving</span>
+                    </div>
+                    <div class="grid grid-cols-4 gap-1 text-center mb-4">
+                        <div class="bg-emerald-50 rounded p-1.5"><p class="text-xs font-bold text-emerald-700">${formatProductNutrition(scaledNutrition.protein)}</p><p class="text-[10px] text-gray-500">Protein</p></div>
+                        <div class="bg-blue-50 rounded p-1.5"><p class="text-xs font-bold text-blue-700">${formatProductNutrition(scaledNutrition.carbs)}</p><p class="text-[10px] text-gray-500">Carbs</p></div>
+                        <div class="bg-purple-50 rounded p-1.5"><p class="text-xs font-bold text-purple-700">${formatProductNutrition(scaledNutrition.fat)}</p><p class="text-[10px] text-gray-500">Fat</p></div>
+                        <div class="bg-orange-50 rounded p-1.5"><p class="text-xs font-bold text-orange-700">${formatProductNutrition(scaledNutrition.sugar)}</p><p class="text-[10px] text-gray-500">Sugar</p></div>
+                    </div>
+                    <button class="add-product-to-log w-full px-3 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed" ${product.hasNutrition ? "" : "disabled"} aria-label="Add ${escapeProductHtml(product.name)} to food log">
+                        <i class="fa-solid fa-plus mr-1"></i>Add to Food Log
+                    </button>
+                    ${product.hasNutrition ? "" : `<p class="text-xs text-red-500 mt-2">Complete nutrition data is unavailable for this product.</p>`}
+                </div>
+            </article>
+        `;
+    }).join("");
+}
+
+async function searchProducts(query) {
+    let searchTerm = query.trim();
+
+    if (!searchTerm) {
+        showProductMessage("Enter a product name to search.", true);
+        return;
+    }
+
+    productsCount.textContent = "Searching products...";
+    productsGrid.innerHTML = `
+        <div class="col-span-full py-10 text-center text-gray-500" role="status">
+            <i class="fa-solid fa-spinner fa-spin mr-2"></i>Searching Open Food Facts...
+        </div>
+    `;
+
+    try {
+        let params = new URLSearchParams({
+            search_terms: searchTerm,
+            search_simple: "1",
+            action: "process",
+            json: "1",
+            page_size: "24",
+            fields: "code,product_name,product_name_en,brands,quantity,serving_quantity,nutriscore_grade,nova_group,nutriments,image_front_url"
+        });
+        let response = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params.toString()}`);
+
+        if (!response.ok) {
+            throw new Error(`Product search failed (${response.status}).`);
+        }
+
+        let data = await response.json();
+        currentProducts = (Array.isArray(data.products) ? data.products : [])
+            .map(normalizeProduct)
+            .filter(function (product) {
+                return product.name && product.barcode;
+            });
+        renderProducts(currentProducts);
+    } catch (error) {
+        console.error("Product search failed:", error);
+        showProductMessage("Could not search products. Check your connection and try again.", true);
+    }
+}
+
+async function lookupProductByBarcode(barcode) {
+    let code = barcode.trim();
+
+    if (!/^\d{8,14}$/.test(code)) {
+        showProductMessage("Enter a valid product barcode (8 to 14 digits).", true);
+        return;
+    }
+
+    productsCount.textContent = "Looking up barcode...";
+    productsGrid.innerHTML = `
+        <div class="col-span-full py-10 text-center text-gray-500" role="status">
+            <i class="fa-solid fa-spinner fa-spin mr-2"></i>Looking up product...
+        </div>
+    `;
+
+    try {
+        let response = await fetch(
+            `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=code,product_name,product_name_en,brands,quantity,serving_quantity,nutriscore_grade,nova_group,nutriments,image_front_url`
+        );
+
+        if (!response.ok) {
+            throw new Error(`Barcode lookup failed (${response.status}).`);
+        }
+
+        let data = await response.json();
+        if (data.status !== 1 || !data.product) {
+            showProductMessage("No product was found for this barcode.", false);
+            return;
+        }
+
+        let product = normalizeProduct(data.product);
+        currentProducts = product.name ? [product] : [];
+        renderProducts(currentProducts);
+
+        if (currentProducts.length === 0) {
+            showProductMessage("This barcode has no product name in Open Food Facts.", false);
+        }
+    } catch (error) {
+        console.error("Barcode lookup failed:", error);
+        showProductMessage("Could not look up this barcode. Check your connection and try again.", true);
+    }
+}
+
+function addProductToFoodLog(product) {
+    if (!product.hasNutrition) {
+        return;
+    }
+
+    let multiplier = product.servingGrams / 100;
+    let calories = product.nutrition.calories * multiplier;
+    let loggedProduct = {
+        id: product.barcode,
+        name: product.name,
+        thumbnail: product.image,
+        servings: 1,
+        servingDescription: `${product.servingGrams}g`,
+        calories: Math.round(calories),
+        totalCalories: Math.round(calories),
+        protein: roundOneDecimal(product.nutrition.protein * multiplier),
+        carbs: roundOneDecimal(product.nutrition.carbs * multiplier),
+        fat: roundOneDecimal(product.nutrition.fat * multiplier),
+        type: "Product",
+        loggedAt: new Date().toISOString()
+    };
+
+    try {
+        let loggedItems = getLoggedMeals();
+        loggedItems.push(loggedProduct);
+        localStorage.setItem("loggedMeals", JSON.stringify(loggedItems));
+        displayFoodLog();
+
+        if (window.Swal) {
+            Swal.fire({
+                icon: "success",
+                title: "Product Logged!",
+                text: `${product.name} (${loggedProduct.servingDescription}) added to today's food log.`,
+                showConfirmButton: false,
+                timer: 1800
+            });
+        }
+    } catch (error) {
+        console.error("Could not save product to the food log:", error);
+        if (window.Swal) {
+            Swal.fire({
+                icon: "error",
+                title: "Could not save product",
+                text: "Your browser could not save this item. Check that local storage is available."
+            });
+        }
+    }
+}
+
+showProductMessage("Search for a product name or barcode to see results.", false);
+
+searchProductButton.addEventListener("click", function () {
+    searchProducts(productSearchInput.value);
+});
+
+productSearchInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+        searchProducts(productSearchInput.value);
+    }
+});
+
+lookupBarcodeButton.addEventListener("click", function () {
+    lookupProductByBarcode(barcodeInput.value);
+});
+
+barcodeInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+        lookupProductByBarcode(barcodeInput.value);
+    }
+});
+
+nutriScoreFilters.forEach(function (button) {
+    button.addEventListener("click", function () {
+        currentNutriScore = button.dataset.grade || "";
+
+        nutriScoreFilters.forEach(function (filterButton) {
+            filterButton.style.backgroundColor = "";
+            filterButton.style.color = "";
+            filterButton.classList.remove("bg-emerald-600", "text-white");
+        });
+        button.style.backgroundColor = "#059669";
+        button.style.color = "#ffffff";
+
+        renderProducts(currentProducts);
+    });
+});
+
+productCategoryButtons.forEach(function (button) {
+    button.addEventListener("click", function () {
+        let category = button.textContent.trim();
+        productSearchInput.value = category;
+        searchProducts(category);
+    });
+});
+
+productsGrid.addEventListener("click", function (event) {
+    let addButton = event.target.closest(".add-product-to-log");
+    if (!addButton || addButton.disabled) {
+        return;
+    }
+
+    let card = addButton.closest(".product-card");
+    let selectedProduct = currentProducts.find(function (product) {
+        return product.barcode === card.dataset.barcode;
+    });
+
+    if (selectedProduct) {
+        addProductToFoodLog(selectedProduct);
+    }
+});
+
+document.querySelectorAll(".quick-log-btn").forEach(function (button, index) {
+    button.addEventListener("click", function () {
+        if (index === 0) {
+            showSection("meals");
+            changeUrlForSection("meals");
+        } else if (index === 1) {
+            showSection("scanner");
+            changeUrlForSection("scanner");
+        }
+    });
+});
 
