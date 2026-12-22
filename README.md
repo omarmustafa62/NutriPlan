@@ -1,120 +1,33 @@
-# NutriPlan - JavaScript Starter Project
+# NutriPlan — Nutrition & Fitness Planner
 
-Welcome to the NutriPlan starter project! The design is fully complete - your task is to bring it to life with JavaScript.
+A nutrition and fitness planner built with vanilla JavaScript on top of a meals API and the Open Food Facts database. It lets a user browse and search meals, read full recipe details with a nutrition breakdown, log what they eat, and follow their daily and weekly totals.
 
-## 🎯 Project Overview
+## Highlights
+- Browse meals by category and by area, and search meals by name
+- Grid and list views for the recipe results
+- Meal details with ingredients, instructions, a video and a nutrition breakdown
+- Log a meal with a number of servings, stored in the browser, and delete or clear the log
+- Today's totals and a weekly overview built from the logged meals
+- Product scanner: look a product up by barcode or by name through Open Food Facts
+- Loading, empty and error states for the requests
 
-NutriPlan is a Food, Nutrition & Fitness Planner web application. The HTML and CSS are ready - you need to implement the JavaScript functionality.
+## Built With
+- HTML5
+- CSS3, with Tailwind utility classes
+- Vanilla JavaScript, fetch and async/await
+- Font Awesome
+- A meals and nutrition API, and the Open Food Facts API
 
-## 📁 Project Structure
+## Run Locally
+Clone the repository, then open `index.html` in a browser.
 
-```
-starter/
-├── index.html          # Main HTML file (ready)
-├── README.md           # This file
-└── src/
-    ├── css/
-    │   └── style.css   # Styles (ready)
-    └── js/
-        ├── main.js           # Entry point (implement here)
-        ├── api/
-        │   └── mealdb.js     # API module (implement here)
-        ├── state/
-        │   └── appState.js   # State management (implement here)
-        └── ui/
-            └── components.js  # UI components (implement here)
-```
+## Project Structure
+- `index.html` — page markup for the app sections
+- `src/css/` — stylesheets
+- `src/js/main.js` — app logic: meals, filters, meal details, food log and statistics
+- `src/js/ui/components.js` — shared UI markup helpers
+- `src/images/` — icons
 
-## 🚀 Getting Started
+> Meals and nutrition come from a public API and the food log is stored in the browser; the app has no account system or backend of its own.
 
-1. Open `index.html` in your browser to see the design
-2. Start implementing the JavaScript files
-3. Begin with `src/js/api/mealdb.js` - fetch data from the API
-4. Then update `src/js/main.js` to load and display data
-
-## 🔗 API Reference
-
-### TheMealDB API (Free, No API Key Required)
-
-Base URL: `https://www.themealdb.com/api/json/v1/1/`
-
-| Endpoint | Description | Example |
-|----------|-------------|---------|
-| `/categories.php` | Get all categories | [Try it](https://www.themealdb.com/api/json/v1/1/categories.php) |
-| `/search.php?s={query}` | Search meals by name | [Try it](https://www.themealdb.com/api/json/v1/1/search.php?s=chicken) |
-| `/lookup.php?i={id}` | Get meal by ID | [Try it](https://www.themealdb.com/api/json/v1/1/lookup.php?i=52772) |
-| `/filter.php?c={category}` | Filter by category | [Try it](https://www.themealdb.com/api/json/v1/1/filter.php?c=Seafood) |
-| `/filter.php?a={area}` | Filter by area/cuisine | [Try it](https://www.themealdb.com/api/json/v1/1/filter.php?a=Italian) |
-| `/random.php` | Get random meal | [Try it](https://www.themealdb.com/api/json/v1/1/random.php) |
-
-## ✅ Tasks to Complete
-
-### Level 1: Basic Functionality
-- [ ] Fetch and display meal categories in `#categories-grid`
-- [ ] Fetch and display recipes in `#recipes-grid`
-- [ ] Hide the loading overlay when data is loaded
-- [ ] Update the recipe count text
-
-### Level 2: Interactivity
-- [ ] Implement search functionality (use `#search-input`)
-- [ ] Filter recipes when clicking on a category
-- [ ] Show meal details when clicking on a recipe card
-
-### Level 3: Navigation
-- [ ] Implement sidebar navigation between pages
-- [ ] Create different views (Meals, Products, Food Log)
-
-### Level 4: Advanced Features
-- [ ] Add loading states while fetching data
-- [ ] Implement error handling for API calls
-- [ ] Save favorites to localStorage
-
-## 🎨 Key HTML Elements
-
-### Meals Page
-| Element ID | Purpose |
-|------------|---------|
-| `#app-loading-overlay` | Loading screen (hide when ready) |
-| `#categories-grid` | Container for category cards |
-| `#recipes-grid` | Container for recipe cards |
-| `#search-input` | Search input field |
-| `#recipes-count` | Text showing recipe count |
-
-### Product Scanner Page
-| Element ID | Purpose |
-|------------|---------|
-| `#products-section` | Product scanner page container (toggle display) |
-| `#product-search-input` | Product name search input |
-| `#barcode-input` | Barcode number input |
-| `#search-product-btn` | Product search button |
-| `#lookup-barcode-btn` | Barcode lookup button |
-| `#products-grid` | Container for product cards |
-| `#products-count` | Text showing products count |
-| `.nutri-score-filter` | Nutri-Score filter buttons |
-
-### Food Log Page
-| Element ID | Purpose |
-|------------|---------|
-| `#foodlog-section` | Food log page container (toggle display) |
-| `#foodlog-date` | Current date display |
-| `#foodlog-today-section` | Today's nutrition summary |
-| `#logged-items-list` | Container for logged food items |
-| `#weekly-chart` | Weekly chart container (Plotly) |
-| `#clear-foodlog` | Clear all logged items button |
-| `.quick-log-btn` | Quick action buttons |
-
-## 💡 Tips
-
-1. **Start Simple**: First just fetch and log data to console
-2. **Use Modules**: The project uses ES6 modules (`type="module"`)
-3. **Check Console**: Look for TODO messages and errors
-4. **Inspect Design**: The skeleton loaders show the expected card layout
-5. **Navigation**: Use `style.display = "none"` or `style.display = ""` to show/hide sections
-6. **Page State**: Track current page in your app state for navigation
-
-## 🔄 Navigation
-
-To switch between pages, hide/show the relevant sections:
-- **Meals Page**: Show `#search-filters-section`, `#meal-categories-section`, `#all-recipes-section`
-- **Product Scanner**: Show `#products-section`
-- **Food Log**: Show `#foodlog-section`
+Created by **Omar Mustafa**.
